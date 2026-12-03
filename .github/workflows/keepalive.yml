@@ -71,10 +71,10 @@ jobs:
           git commit -m "chore: keepalive $(date -u +%Y-%m-%dT%H:%M:%SZ) [ci skip]"
           git push origin keepalive
 
-      # 模型生命周期巡检。必须放在最后一步：
-      #   前两步（Supabase 保活、心跳推送）关系到后端和定时任务自身不死，
-      #   而这一步失败只是「该换模型了」的通知。步骤失败会中断后续步骤，所以顺序
-      #   反过来的话，一次模型告警就会顺手把保活也停掉。
+      # 模型生命周期巡检。必须放在最后一步，且巡检告警不得标红 Keepalive：
+      #   前两步（Supabase 保活、心跳推送）关系到后端和定时任务自身不死；模型
+      #   下线公告、数据源改版或网络波动则交给现有短信告警链路处理。Keepalive
+      #   只在这两项核心职责实际失败时标红，避免预期的人工核对事件干扰保活。
       #
       # ⚠️ 放在最后就必须自己把工作区切回来：上一步 git switch 到了 keepalive
       #    孤儿分支，那上面只有 HEARTBEAT 一个文件，而同一个 job 的所有步骤共用
@@ -91,4 +91,6 @@ jobs:
           OPENROUTER_MODEL: ${{ vars.OPENROUTER_MODEL || 'qwen/qwen3.7-flash' }}
         run: |
           git switch --detach "$GITHUB_SHA"
-          node scripts/check-model.mjs
+          if ! node scripts/check-model.mjs; then
+            echo "::warning title=Model lifecycle check needs attention::See this step's log and the existing SMS alert for follow-up; Keepalive itself completed."
+          fi
